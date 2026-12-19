@@ -132,7 +132,7 @@ svg text{font-family:var(--font)}
 body{background:var(--bg)}
 #brand b{color:var(--ink)}
 #brand .ico{background:var(--blue);border-radius:var(--r)}
-.btn,.tab,#speakBtn{border:2px solid var(--line)!important;background:#fff;color:var(--ink);border-radius:var(--r);box-shadow:0 .4vmin 0 var(--line);font-weight:800}
+.btn,.tab,#speakBtn,#weightBtn{border:2px solid var(--line)!important;background:#fff;color:var(--ink);border-radius:var(--r);box-shadow:0 .4vmin 0 var(--line);font-weight:800}
 .btn{height:var(--h);min-height:0;padding:0 2.2vmin;font-size:clamp(14px,2.4vmin,24px)}
 #homeBtn{color:var(--muted)}
 #retryBtn{background:var(--blue)!important;border-color:var(--blue-d)!important;color:#fff;box-shadow:0 .4vmin 0 var(--blue-d)}
@@ -145,6 +145,7 @@ body{background:var(--bg)}
 .tab.cur{background:var(--blue)!important;border-color:var(--blue-d)!important;color:#fff;box-shadow:0 .6vmin 0 var(--blue-d)}
 .tab.done:not(.cur){color:var(--blue-d);background:var(--blue-l)}
 #speakBtn{width:calc(var(--h) * 1.25);height:calc(var(--h) * 1.25);border-radius:50%}
+#weightBtn{position:absolute;z-index:3;width:calc(var(--h) * 1.5);height:calc(var(--h) * 1.5);border-radius:50%;font-size:calc(var(--h) * .7);transform:translate(-50%,-50%);border-color:var(--blue)!important}
 #targetCard{border:2px solid var(--blue)!important;border-radius:var(--r);box-shadow:0 .5vmin 0 #c3d3f2;padding:.5vmin 3.4vmin}
 #targetCard small{color:var(--blue)}
 #targetCard b{color:var(--ink)}
@@ -186,6 +187,7 @@ body{background:var(--bg)}
         <button id="speakBtn" aria-label="목표 듣기">🔊</button>
       </div>
       <div id="scaleWrap">
+        <button id="weightBtn" aria-label="무게 듣기" hidden>🔊</button>
         <!-- 접시(바늘) 저울: 교과서 그림 참고 -->
         <svg id="scaleSvg" viewBox="-100 0 500 340" aria-label="접시저울">
           <defs>
@@ -688,6 +690,13 @@ function layout(animate){
     it.el.querySelector('.cap').style.fontSize = (it.size * 0.2) + 'px';
   });
 
+  // 무게 듣기 버튼: 자유 모드에서만, 저울 몸체 오른쪽 옆
+  const wb = $('#weightBtn'); wb.hidden = Q.def.type !== 'free';
+  if (!wb.hidden) {
+    const sr = sc.el.getBoundingClientRect(), wr = scaleWrap.getBoundingClientRect(), bw = wb.offsetWidth || 70;
+    const x = Math.min(wr.width - bw / 2 - 4, sr.right - wr.left + bw * 0.75);
+    wb.style.left = x + 'px'; wb.style.top = (sr.top - wr.top + sr.height * 0.62) + 'px';
+  }
   geo.zone = rel(scaleArea.getBoundingClientRect());
   geo.plateK = 1;
   geo.plate = pr; geo.sp = base * Q.maxF;
@@ -927,6 +936,8 @@ onTap($('#retryBtn'), () => { cancelDrag(); stage().quests.forEach((_, i) => del
 onTap($('#soundBtn'), () => { settings.sound = !settings.sound; if (!settings.sound) hush(); renderSound(); save(); });
 function renderSound(){ const b = $('#soundBtn'); b.textContent = settings.sound ? '소리끄기' : '소리켜기'; b.classList.toggle('off', !settings.sound); }
 onTap($('#speakBtn'), () => { if (Q) speak(goalSpeech(Q.def)); });
+// 자유 모드: 저울 옆 스피커로 지금 무게를 다시 듣기
+onTap($('#weightBtn'), () => { if (Q) speak(`${KN[Q.total] || Q.total} 킬로그램`); });
 onTap($('#modeBtn'), () => {
   settings.digital = !settings.digital;
   // 저울을 바꾸면 저울 위를 비움
