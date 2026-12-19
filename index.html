@@ -205,7 +205,7 @@ body{background:var(--bg)}
             <circle cx="150" cy="178" r="133" fill="url(#bezel)" stroke="#6f7c83" stroke-width="2"/>
             <circle cx="150" cy="178" r="124" fill="#fff" stroke="#9aa7ae" stroke-width="3"/>
             <g id="ticks"></g>
-            <text x="150" y="250" font-size="22" font-weight="800" fill="#37474f" text-anchor="middle">kg</text>
+            <text id="dialKg" x="150" y="250" font-size="22" font-weight="800" fill="#37474f" text-anchor="middle">kg</text>
             <g id="needle">
               <polygon points="147,182 150,70 153,182" fill="#8e1b1b"/>
               <path d="M146 180 L144 200 L134 214 L150 207 L166 214 L156 200 L154 180 Z" fill="#8e1b1b"/>
@@ -228,7 +228,7 @@ body{background:var(--bg)}
           <circle cx="32" cy="204" r="9" fill="#9be15d" stroke="#5e9c2c" stroke-width="2"/>
           <rect x="356" y="190" width="22" height="18" rx="4" fill="#d9b25a"/>
           <rect x="22" y="220" width="356" height="62" rx="8" fill="#f7f7f9" stroke="#cdd0d6" stroke-width="2"/>
-          <text x="200" y="232" font-size="8" fill="#666" text-anchor="middle">Max 5kg</text>
+          <text id="digiMax" x="200" y="232" font-size="8" fill="#666" text-anchor="middle">Max 5kg</text>
           <g font-size="13" font-weight="800" text-anchor="middle">
             <circle cx="58" cy="252" r="19" fill="#1e73d8" stroke="#0f4f9e" stroke-width="2"/><text x="58" y="257" fill="#fff">홀드</text>
             <circle cx="104" cy="252" r="19" fill="#1e73d8" stroke="#0f4f9e" stroke-width="2"/><text x="104" y="257" fill="#fff">영점</text>
@@ -304,8 +304,8 @@ const STAGES = [
     {type:'make', target:5, items:[['buchim',1],['japgok2',2],['hwangseoltang',3],['gamgyul',4],['ssal5',5]]}
   ]},
   // 자유 모드: 정답 없음, 저울 최대 5kg까지 자유롭게 올리고 내리기
-  { label:'자유 모드', max:5, quests:[
-    {type:'free', target:5, items:[['sugar3',3],['ssal2',2],['japgok2',2],['gochujang',1],['honhapgok',2],['hwangseoltang',3],['galbi',2],['mepssal',1],['lemontea',1],['heukseoltang',1]]}
+  { label:'자유 모드', max:10, quests:[
+    {type:'free', target:10, items:[['sugar3',3],['ssal2',2],['japgok2',2],['gochujang',1],['honhapgok',2],['hwangseoltang',3],['galbi',2],['mepssal',1],['lemontea',1],['heukseoltang',1]]}
   ]}
 ];
 
@@ -513,6 +513,9 @@ function buildDial(max, target){
   h += `<text class="num" data-v="0" x="${CX}" y="${CY - R + 64 + fs * 0.36}" font-size="${fs}" text-anchor="middle">0</text>`;
   h += `<text class="num" data-v="${max}" x="${CX}" y="${CY - R + 42}" font-size="15" text-anchor="middle">${max}kg</text>`;
   ticksG.innerHTML = h;
+  // 10kg판은 아래쪽 5와 겹치지 않게 kg 글자를 가운데 쪽으로
+  const kg = document.getElementById('dialKg'); kg.setAttribute('y', max > 5 ? 222 : 250); kg.setAttribute('font-size', max > 5 ? 18 : 22);
+  document.getElementById('digiMax').textContent = `Max ${max}kg`;
 }
 function drawNeedle(v){
   const deg = 360 * Math.max(0, Math.min(v, dialMax + 0.35)) / dialMax;
