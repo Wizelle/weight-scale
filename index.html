@@ -555,8 +555,8 @@ const questDef = () => stage().quests[state.qi];
 const qkey = () => `${state.si}-${state.qi}`;
 
 function goalSpeech(q){
-  if (q.type === 'find') return `${KN[q.target]} 킬로그램 물건을 찾아 저울에 올리세요.`;
-  if (q.type === 'same') return `똑같은 물건으로 ${KN[q.target]} 킬로그램을 만드세요.`;
+  if (q.type === 'find') return `${KN[q.target]} 킬로그램인 것을 찾아 저울에 올리세요.`;
+  if (q.type === 'same') return `똑같은 것으로 ${KN[q.target]} 킬로그램을 만드세요.`;
   return `${KN[q.target]} 킬로그램을 만드세요.`;
 }
 function goalText(q){
