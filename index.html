@@ -59,8 +59,7 @@ h1{margin:3px 0;font-size:clamp(1.55rem,4.5vw,3.6rem);letter-spacing:-.045em;lin
 #items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(5px,1vw,12px);margin-top:clamp(6px,1.5vh,14px)}
 .item{display:grid;place-items:center;align-content:center;gap:2px;min-width:0;min-height:62px;position:relative;border:2px solid #cbd8ee;border-radius:15px;background:white;padding:4px 2px;touch-action:none;box-shadow:0 3px #d4dff0}
 .item[aria-pressed="true"]{border-color:var(--blue);background:#f3f5ff;outline:2px solid var(--blue);outline-offset:-5px}
-.item.used{border-color:#508876;background:#effaf5;color:#145941}
-.item.used .name::after{content:" 내리기"}
+.item.used{visibility:hidden}
 .modes{display:flex;gap:6px}
 .modes [aria-pressed=true]{background:var(--blue);color:white}
 #load{width:min(100%,380px);min-height:calc(clamp(34px,7vh,76px) + 20px)}
@@ -161,9 +160,6 @@ main#activity{
 #activity #items{display:flex;justify-content:space-evenly;margin:0;gap:8px}
 #items .item{flex:1;max-width:220px;grid-template-columns:1fr 1fr;row-gap:2px}
 .item .object{grid-column:1/-1;height:clamp(48px,10vh,120px)}
-.item.used .name:after{content:""}
-.item.used .name{font-size:0}
-.item.used .name:after{content:"내리기";font-size:.9rem}
 @media(max-width:840px){
  header{gap:6px;padding-right:0}
  .tools,.modes{gap:4px}
@@ -428,15 +424,73 @@ function feedback(message, kind = "") {
   $("status").dataset.kind = kind;
 }
 
-function say(message) {
-  if (!state.sound || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-  const utterance = new SpeechSynthesisUtterance(message);
+// iPadOS only allows speech after a finished touch (touchend/click), not on
+// pointerdown. Hold the message until speech has actually started once.
+let speechReady = false;
+let waitingMessage = "";
+let speechTimer;
+let cancelledAt = -Infinity;
+let attemptedAt = -Infinity;
+let startTimer;
+let utterance; // Keep a reference so Safari does not discard it mid-speech.
+
+function stopSpeech() {
+  waitingMessage = "";
+  clearTimeout(speechTimer);
+  clearTimeout(startTimer);
+  const speech = window.speechSynthesis;
+  if (!speech) return;
+  if (speech.speaking || speech.pending) cancelledAt = performance.now();
+  speech.cancel();
+}
+
+function speakNow(message) {
+  utterance = new SpeechSynthesisUtterance(message || " ");
   utterance.lang = "ko-KR";
   utterance.rate = 0.84;
+  if (!message) utterance.volume = 0;
   const voice = speechSynthesis.getVoices().find((entry) => /^ko([-_]|$)/i.test(entry.lang));
   if (voice) utterance.voice = voice;
-  speechSynthesis.cancel();
+  utterance.onstart = () => {
+    speechReady = true;
+    clearTimeout(startTimer);
+    if (waitingMessage === message) waitingMessage = "";
+    else if (waitingMessage) say(waitingMessage);
+  };
+  attemptedAt = performance.now();
+  clearTimeout(startTimer);
+  // If speech never starts, ask for permission again on the next touch.
+  startTimer = setTimeout(() => {
+    speechReady = false;
+    speechSynthesis.cancel();
+  }, 2500);
+  if (speechSynthesis.paused) speechSynthesis.resume();
   speechSynthesis.speak(utterance);
+}
+
+function say(message) {
+  if (!state.sound || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  stopSpeech();
+  if (!speechReady) {
+    waitingMessage = message;
+    return;
+  }
+  // Safari can drop speech requested immediately after cancel().
+  const wait = 80 - (performance.now() - cancelledAt);
+  if (wait > 0) speechTimer = setTimeout(() => speakNow(message), wait);
+  else speakNow(message);
+}
+
+function unlockSpeech() {
+  if (speechReady || !state.sound || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
+    if (performance.now() - attemptedAt < 1000) return;
+    speechSynthesis.cancel(); // Stuck since before the screen was locked.
+  }
+  speakNow(waitingMessage);
+}
+for (const type of ["pointerup", "touchend", "click", "keyup"]) {
+  document.addEventListener(type, unlockSpeech, true);
 }
 
 const recordings = {
@@ -446,10 +500,39 @@ const recordings = {
 const clips = {};
 let audio;
 let effect;
+
+// After the iPad sleeps, the old audio connection can stay silent even though
+// it looks usable. Rebuild effects and speech on the next touch.
+let soundStale = false;
+let lastBeat = Date.now();
+function markSoundStale() {
+  soundStale = true;
+  speechReady = false;
+  stopFeedback();
+  pointers.clear();
+  stopDrag();
+  press = null;
+}
+function checkSleep() {
+  const now = Date.now();
+  if (now - lastBeat > 15000) markSoundStale();
+  lastBeat = now;
+}
+setInterval(checkSleep, 2000);
+document.addEventListener("visibilitychange", markSoundStale);
+
 function enableAudio() {
+  checkSleep();
   const Context = window.AudioContext || window.webkitAudioContext;
   if (!state.sound || !Context) return;
+  if (soundStale) {
+    soundStale = false;
+    audio?.close().catch(() => {});
+    audio = null;
+  }
   if (!audio) {
+    // Play effects even in iPad silent mode; the app has its own sound button.
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* not supported */ }
     audio = new Context();
     for (const [key, data] of Object.entries(recordings)) {
       const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
@@ -465,7 +548,7 @@ document.addEventListener("keydown", enableAudio, true);
 let revision = 0;
 function stopFeedback() {
   revision++;
-  window.speechSynthesis?.cancel();
+  stopSpeech();
   if (effect) {
     effect.onended = null;
     effect.stop();
@@ -552,7 +635,7 @@ function drawSelection() {
     button.setAttribute("aria-pressed", index === selected);
     const used = state.loaded.includes(index);
     button.classList.toggle("used", used);
-    button.setAttribute("aria-label", current().items[index].name + " " + current().items[index].kg + " kg" + (used ? " 내리기" : " 선택"));
+    button.setAttribute("aria-label", current().items[index].name + " " + current().items[index].kg + " kg 선택");
   });
   scale.classList.toggle("ready", selected !== null);
 }
@@ -573,7 +656,7 @@ function drawWeight() {
     const item = current().items[index];
     const chip = document.createElement("button");
     chip.setAttribute("aria-label", item.name + " " + item.kg + " kg 내리기");
-    onStart(chip, () => removeItem(index));
+    onStart(chip, () => selected !== null ? place(selected) : removeItem(index));
     chip.className = "load-item";
     const label = document.createElement("b");
     label.textContent = item.kg + " kg";
@@ -635,7 +718,7 @@ function render() {
       button.append(label);
     }
     onStart(button, (event) => {
-      if (state.loaded.includes(index)) return removeItem(index);
+      if (state.loaded.includes(index)) return;
       selected = index;
       drawSelection();
       feedback(item.name + " " + item.kg + " kg을 골랐어요.");
@@ -837,7 +920,6 @@ onStart($("sound"), () => {
   state.sound = !state.sound;
   if (state.sound) enableAudio();
   else stopFeedback();
-  if (window.speechSynthesis && !state.sound) speechSynthesis.cancel();
   drawTools();
 });
 onStart($("animation"), () => {
@@ -915,6 +997,7 @@ document.addEventListener("visibilitychange", cancelHold);
 
 window.addEventListener("pageshow", event => {
   if (!event.persisted) return;
+  markSoundStale();
   cancelHold();
   stopFeedback();
   clearTimeout(returnTimer);
