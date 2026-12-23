@@ -901,6 +901,9 @@ function finishReturn() {
   drawWeight();
 }
 
+// A wrong try stays up until the needle stops (350 ms) and half a second more.
+const WRONG_WAIT = 350 + 500;
+const WRONG_FALL = 500;
 function rejectItem(index) {
   selected = null;
   $("paper").replaceChildren();
@@ -908,8 +911,11 @@ function rejectItem(index) {
   state.loaded.push(index);
   drawWeight();
   state.loaded.pop();
-  playResult("retry");
+  stopFeedback();
+  const request = revision;
   returnTimer = setTimeout(() => {
+    // The wrong sound and the way down start together.
+    if (request === revision) playResult("retry");
     const image = $("load").lastElementChild.querySelector("img");
     const destination = items.children[index].querySelector("img");
     if (!state.motion || !image.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -922,9 +928,9 @@ function rejectItem(index) {
     image.style.zIndex = "5";
     image.animate([{transform:"none"}, {
       transform: "translate(" + (to.left - from.left) + "px," + (to.top - from.top) + "px)"
-    }], {duration:300, easing:"ease-in-out", fill:"forwards"});
-    returnTimer = setTimeout(finishReturn, 300);
-  }, 420);
+    }], {duration:WRONG_FALL, easing:"ease-in-out", fill:"forwards"});
+    returnTimer = setTimeout(finishReturn, WRONG_FALL);
+  }, WRONG_WAIT);
 }
 
 function updateLoad() {
