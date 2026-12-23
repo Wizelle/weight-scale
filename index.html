@@ -1142,6 +1142,11 @@ function cancelHold() {
   holding = null;
   home.classList.remove("holding");
 }
+function clearLoads() {
+  for (const stage of historyByStage) {
+    for (const load of stage) load.length = 0;
+  }
+}
 function startHold(key) {
   if (holding != null || home.hidden) return;
   holding = key;
@@ -1149,6 +1154,7 @@ function startHold(key) {
   holdTimer = setTimeout(() => {
     cancelHold();
     stopFeedback();
+    clearLoads(); // The next student starts with an empty scale.
     showMenu(true);
   }, 2000);
 }
@@ -1187,9 +1193,7 @@ window.addEventListener("pageshow", event => {
   stopDrag();
   press = null;
   selected = null;
-  for (const stage of historyByStage) {
-    for (const load of stage) load.length = 0;
-  }
+  clearLoads();
   digitalByStage.fill(false);
   state = initialState();
   showMenu(true);
